@@ -9,7 +9,9 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
+    types: [submitted, edited, dismissed]
   pull_request_review_comment:
+    types: [created, edited, deleted]
   # Resolving a thread triggers no workflow: the editor's resolve key runs
   # this one directly, and the schedule catches resolves made on github.com.
   schedule:
@@ -24,7 +26,7 @@ permissions:
   pull-requests: write
   statuses: write
 concurrency:
-  group: pi-review-gate-${{ github.event.pull_request.number || inputs.pr || 'all' }}
+  group: pi-review-gate-${{ github.event.pull_request.number || github.event.inputs.pr || 'all' }}
   cancel-in-progress: false
 jobs:
   gate:
