@@ -298,7 +298,8 @@ export function summary(data, result) {
     lines.push(`- ${i.ok ? "✅" : "⛔"} \`${i.where}\` ${i.ok ? `resolved by @${i.thread.resolvedBy}` : i.why}`);
     for (const n of i.notes) lines.push(`  - ${n}`);
   }
-  lines.push("", result.selfOk ? "The PR author may resolve unassigned critical threads (single maintainer, or `self_resolve = true`)." : `The PR author (@${data.pr.author}) may not resolve unassigned critical threads.`);
+  const who = data.writers ? `${data.writers.size} people can write to this repo` : "the collaborator list was not readable with this token, so single-maintainer detection is off";
+  lines.push("", result.selfOk ? `The PR author may resolve unassigned critical threads (${data.selfResolve ? "`self_resolve = true`" : "single maintainer"}).` : `The PR author (@${data.pr.author}) may not resolve unassigned critical threads (${who}; \`self_resolve = true\` under [gate] in .review-risk.toml allows it).`);
   return lines.join("\n") + "\n";
 }
 

@@ -1,2 +1,6 @@
 [packs]
 enabled = ["base", "python"]
+
+[gate]
+# Scratch repo with one person acting: let PR authors resolve their own critical threads.
+self_resolve = true
