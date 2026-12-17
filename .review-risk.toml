@@ -1,0 +1,54 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: Silent failure here means numerical routines return wrong or unconverged values without raising, or the SciPy-based verification is weakened so drift from the reference goes unnoticed.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+path = 'numlab/roots.py'
+core = true
+label = "Root solver core"
+why = "Bisection and Newton live here; a wrong root or silent non-convergence is the library's core failure."
+
+[[rule]]
+path = 'numlab/integrate.py'
+core = true
+label = "Quadrature core"
+why = "Trapezoid weights and grid handling directly change returned values with no error raised."
+
+[[rule]]
+path = 'tests/**'
+label = "Verification tests"
+why = "These tests are the only guard keeping the solvers matching SciPy; weakening them hides wrong answers."
+
+[[rule]]
+removed = 'optimize\.brentq|integrate\.quad'
+label = "SciPy oracle removed"
+why = "Removing the independent SciPy reference leaves solvers checked only against themselves or not at all."
+
+[[rule]]
+removed = 'raise\s+\w*Error\('
+label = "Removed error guard"
+why = "Deleting a raise turns invalid input (e.g. no sign change) into a silently returned value."
+
+[[rule]]
+removed = 'assert_allclose|pytest\.raises|^\s*assert\s'
+label = "Weakened test assertion"
+why = "Dropping an accuracy or error assertion lets regressions in convergence and validation pass CI."
+
+[[rule]]
+pattern = 'for\s+_\s+in\s+range\(\s*\d+'
+label = "Solver iteration cap changed"
+why = "Newton silently returns its last iterate when the loop ends, so changing this cap can ship unconverged roots."
+
+[[rule]]
+path = 'analysis.py'
+label = "Comparison report"
+why = "The report computes and prints errors against SciPy; a miscomputed error or skipped case hides divergence from users."
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
