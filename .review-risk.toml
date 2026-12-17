@@ -1,0 +1,22 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: Numerical code fails quietly: a loosened tolerance or a changed reference still returns a number.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+pattern = '\bbrentq\b|\bquad\('
+label = "reference solver"
+why = "the trusted scipy results the tests compare against"
+
+[[rule]]
+removed = '^\s*def test_'
+label = "deleted test"
+why = "a removed test hides the regression it guarded"
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
