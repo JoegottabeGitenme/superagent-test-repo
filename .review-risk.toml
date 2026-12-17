@@ -1,0 +1,64 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: numlab implements root-finding and numerical integration and checks results against SciPy; a silent failure is a solver returning a plausible but wrong or unconverged value, or the SciPy reference checks being weakened so the error goes unnoticed.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+path = 'numlab/roots.py'
+core = true
+label = "Root solvers"
+why = "Bisection and Newton bracket/convergence logic defines returned roots; a subtle change yields silently wrong values."
+
+[[rule]]
+path = 'numlab/integrate.py'
+core = true
+label = "Quadrature core"
+why = "Trapezoid weights and grid spacing determine integral accuracy; formula edits produce plausible but wrong results."
+
+[[rule]]
+path = 'analysis.py'
+label = "SciPy comparison report"
+why = "This script is the visible error-vs-SciPy check; hiding or miscomputing errors masks solver regressions."
+
+[[rule]]
+path = 'tests/**'
+label = "SciPy accuracy checks"
+why = "These tests are the only automated guard against wrong roots and integrals; weakening or deleting them hides breakage."
+
+[[rule]]
+path = 'scripts/**'
+label = "Verification harness"
+why = "The tier-check script decides how the suite runs; changes could silently skip accuracy checks."
+
+[[rule]]
+path = '.github/workflows/**'
+label = "CI test gate"
+why = "CI is the merge gate running pytest; edits could disable or narrow the numerical checks."
+
+[[rule]]
+pattern = '\b(for _ in range|max_iter|maxiter|break)\b'
+label = "Iteration cap or exit"
+why = "Changing iteration limits or early exits can return unconverged roots without raising."
+
+[[rule]]
+removed = 'raise (ValueError|RuntimeError)'
+label = "Removed input guard"
+why = "Deleting guards turns invalid brackets or inputs into silent wrong answers instead of errors."
+
+[[rule]]
+pattern = '(brentq|integrate\.quad)\('
+label = "SciPy reference call"
+why = "These calls define the ground truth; changing arguments or calls alters what correctness means."
+
+[[rule]]
+removed = 'assert_allclose|reference_root\(|reference\('
+label = "Removed accuracy check"
+why = "Deleting SciPy or expected-value comparisons makes solver regressions pass unnoticed."
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
