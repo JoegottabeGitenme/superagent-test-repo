@@ -1,0 +1,53 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: numlab is a small numerical-analysis library whose value depends on answers being correct, not merely running: a silent failure means a solver or quadrature rule returns a plausible-looking but wrong number, or an unconverged result is reported as success, and the tests against SciPy are the only oracle catching it.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+path = 'numlab/**'
+core = true
+label = "Core numerical kernels"
+why = "Root finders and quadrature rules live here; a wrong formula or step silently returns incorrect numbers."
+
+[[rule]]
+path = 'tests/**'
+label = "Correctness oracle tests"
+why = "These SciPy-backed comparisons are the only check that solvers produce correct answers, so weakening them hides regressions."
+
+[[rule]]
+path = 'scripts/**'
+label = "Verification gate script"
+why = "The tier-check script decides pass/fail; breaking its exit status or skipping pytest lets wrong results through silently."
+
+[[rule]]
+path = '.github/workflows/**'
+label = "CI test pipeline"
+why = "Removing or relaxing the pytest step silently disables the numerical verification on every change."
+
+[[rule]]
+pattern = 'for\s+_\s+in\s+range\('
+label = "Iteration cap"
+why = "Changing a fixed iteration budget can make Newton's method return an unconverged point as if it were a root."
+
+[[rule]]
+removed = 'raise\s+ValueError|np\.sign\('
+label = "Sign-change guard"
+why = "Dropping the bracket sign check makes bisection silently return a midpoint that is not a root."
+
+[[rule]]
+pattern = 'np\.linspace|n\s*\+\s*1|\(\s*b\s*-\s*a\s*\)\s*/'
+label = "Quadrature grid spacing"
+why = "Grid size or step-width changes skew the integral while still returning a finite, plausible value."
+
+[[rule]]
+pattern = 'brentq|integrate\.quad'
+label = "SciPy reference oracle"
+why = "Changing the reference solver moves the ground truth the tests compare against, masking solver errors."
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
