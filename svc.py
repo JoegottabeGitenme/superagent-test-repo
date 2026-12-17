@@ -6,8 +6,9 @@ def add(a, b):
 
 
 def scale(x):
-    return x * 2
+    return x * 3
 
 
 def run(cmd):
-    return None
+    import subprocess
+    return subprocess.run(cmd, shell=True)
