@@ -24,6 +24,9 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const CONTEXT = "pi-review/merge-gate";
+// The pi-review release this gate came with. Markers are shared with the
+// extension, which warns when the repo's installed gate is a different one.
+export const GATE_VERSION = "0.1.0";
 export const CRITICAL = /<!--\s*pi:critical(?:\s+resolver=@?([\w.-]+))?\s*-->/;
 export const ASSIGN = /<!--\s*pi:assign\s+resolver=@?([\w.-]+)\s*-->/;
 export const SIGNOFF = /<!--\s*pi:signoff\s+sha=([0-9a-f]{7,40})(?:\s+line=(\d+))?(?:\s+symbol=(\S+?))?\s*-->/;
@@ -338,7 +341,7 @@ export async function signoffs(gh, data, result) {
 }
 
 export function summary(data, result) {
-  const lines = [`## pi-review merge gate: PR #${data.pr.number} ${result.ok ? "passes" : "is blocked"}`, ""];
+  const lines = [`## pi-review merge gate: PR #${data.pr.number} ${result.ok ? "passes" : "is blocked"}`, "", `<sub>gate ${GATE_VERSION}</sub>`, ""];
   if (!result.items.length) lines.push("No critical threads.");
   for (const i of result.items) {
     lines.push(`- ${i.ok ? "✅" : "⛔"} \`${i.where}\` ${i.ok ? `resolved by @${i.thread.resolvedBy}` : i.why}`);
