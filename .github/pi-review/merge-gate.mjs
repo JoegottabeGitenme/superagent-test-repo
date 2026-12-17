@@ -16,6 +16,9 @@
 //   <!-- pi:assign resolver=alice -->    a reply assigning alice
 //   <!-- pi:signoff sha=... line=N symbol=S -->  posted by the gate when it accepts a resolve
 //   <!-- pi:reopened sha=... -->         posted by the gate when it reopens a thread
+//   <!-- pi:reopen-needed sha=... -->    posted when it can't (the built-in token may not
+//                                        unresolve threads): pi's sync reopens it with the
+//                                        user's own login, and the thread blocks until then
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -24,6 +27,7 @@ export const CRITICAL = /<!--\s*pi:critical(?:\s+resolver=@?([\w.-]+))?\s*-->/;
 export const ASSIGN = /<!--\s*pi:assign\s+resolver=@?([\w.-]+)\s*-->/;
 export const SIGNOFF = /<!--\s*pi:signoff\s+sha=([0-9a-f]{7,40})(?:\s+line=(\d+))?(?:\s+symbol=(\S+?))?\s*-->/;
 export const REOPENED = /<!--\s*pi:reopened\s+sha=([0-9a-f]{7,40})\s*-->/;
+export const REOPEN_NEEDED = /<!--\s*pi:reopen-needed\s+sha=([0-9a-f]{7,40})\s*-->/;
 const BOTS = new Set(["github-actions", "github-actions[bot]"]);
 
 // ---------- GitHub API (REST + GraphQL over fetch)
@@ -234,15 +238,17 @@ export function evaluate(data) {
 }
 
 // ---------- sign-offs: reopen a resolved thread when its code changes
-function lastSignoff(t) {
-  let s = null;
+// The gate's own record on a thread, from its bot comments in order.
+export function gateState(t) {
+  let signoff = null, needsReopen = false;
   for (const c of t.comments) {
     if (!BOTS.has(c.author)) continue;
     const m = SIGNOFF.exec(c.body);
-    if (m) s = { sha: m[1], line: m[2] ? Number(m[2]) : null, symbol: m[3] ?? null };
-    if (REOPENED.test(c.body)) s = null;
+    if (m) signoff = { sha: m[1], line: m[2] ? Number(m[2]) : null, symbol: m[3] ?? null };
+    if (REOPENED.test(c.body)) { signoff = null; needsReopen = false; }
+    if (REOPEN_NEEDED.test(c.body)) { signoff = null; needsReopen = true; }
   }
-  return s;
+  return { signoff, needsReopen };
 }
 
 async function reply(gh, data, t, body) {
@@ -257,8 +263,20 @@ export async function signoffs(gh, data, result) {
   const notes = [];
   for (const item of result.items) {
     const t = item.thread;
+    const { signoff: s, needsReopen } = gateState(t);
+    // A reopen this gate could not do itself: still resolved means nobody has
+    // looked again, so it blocks. Seen open: acknowledge, and a new resolve counts.
+    if (needsReopen) {
+      if (t.resolved) {
+        item.ok = false;
+        item.why = "its code changed after the sign-off; reopen it and resolve it again (pi's sync reopens it)";
+        notes.push(item.why);
+      } else {
+        await reply(gh, data, t, `Reopened. Resolve it again once the new code has had a look.\n<!-- pi:reopened sha=${data.pr.head} -->`);
+      }
+      continue;
+    }
     if (!item.ok) continue;
-    const s = lastSignoff(t);
     // outdated (its lines changed in a later push) and never signed off:
     // nothing to compare with, so no sign-off can be recorded either
     if (!s && t.line == null) continue;
@@ -283,8 +301,10 @@ export async function signoffs(gh, data, result) {
       item.why = `reopened: its code changed after the sign-off`;
       reopened.push(item);
     } catch (e) {
+      // the built-in token may not unresolve threads: ask for it instead
+      await reply(gh, data, t, `Needs another look: the code under this thread changed in ${data.pr.head.slice(0, 7)} after @${t.resolvedBy} signed off at ${s.sha.slice(0, 7)}. The merge gate blocks until it is reopened and resolved again (pi's sync reopens it; this workflow's token cannot: ${String(e.message).slice(0, 60)}).\n<!-- pi:reopen-needed sha=${data.pr.head} -->`);
       item.ok = false;
-      item.why = `its code changed after the sign-off, but the gate could not reopen it (${String(e.message).slice(0, 80)})`;
+      item.why = "its code changed after the sign-off; reopen it and resolve it again (pi's sync reopens it)";
       notes.push(item.why);
     }
   }

@@ -41,4 +41,7 @@ jobs:
           node-version: 22
       - run: node .github/pi-review/merge-gate.mjs
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          # The built-in token can't reopen review threads. With a
+          # PI_REVIEW_TOKEN secret (a token of someone with write access)
+          # the gate reopens them itself; without it, pi's sync does.
+          GITHUB_TOKEN: ${{ secrets.PI_REVIEW_TOKEN || github.token }}
