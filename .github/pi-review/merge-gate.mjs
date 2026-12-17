@@ -291,7 +291,8 @@ export async function signoffs(gh, data, result) {
         item.why = "its code changed after the sign-off; reopen it and resolve it again (pi's sync reopens it)";
         notes.push(item.why);
       } else {
-        await reply(gh, data, t, `Reopened. Resolve it again once the new code has had a look.\n<!-- pi:reopened sha=${data.pr.head} -->`);
+        // pi reopened it (with the user's login); this only records that the gate saw it open
+        await reply(gh, data, t, `Seen reopened. Resolve it again once the new code has had a look; that resolve counts.\n<!-- pi:reopened sha=${data.pr.head} -->`);
       }
       continue;
     }
