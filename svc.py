@@ -11,4 +11,4 @@ def scale(x):
 
 def run(cmd):
     import subprocess
-    return subprocess.run(cmd, shell=True)
+    return subprocess.run(cmd, shell=True, check=True)
