@@ -1,0 +1,48 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: numlab is a small numerical-analysis library whose silent failure mode is wrong answers: solvers returning non-converged roots or integrals, invalid inputs accepted, or the SciPy-based reference oracle and its accuracy tests being weakened so wrong results pass CI.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+path = 'numlab/**'
+core = true
+label = "Core numerical solvers"
+why = "Implements bisection, Newton, and trapezoid integration; a silent bug here produces wrong roots or integrals."
+
+[[rule]]
+path = 'tests/**'
+label = "Numerical regression tests"
+why = "These tests are the only guard that numlab matches SciPy references, so weakened or deleted checks let wrong answers ship."
+
+[[rule]]
+pattern = 'for\s+_\s+in\s+range\(\s*\d+\s*\)'
+label = "Solver iteration cap"
+why = "Changing the fixed iteration bound can silently turn non-convergence into a returned approximate root."
+
+[[rule]]
+removed = 'raise\s+ValueError'
+label = "Input error check"
+why = "Removing input validation silently lets invalid brackets or domain conditions return meaningless results."
+
+[[rule]]
+removed = 'np\.sign\s*\('
+label = "Bracket sign test"
+why = "Removing the sign comparison breaks bisection's bracket invariant and can converge to the wrong interval endpoint."
+
+[[rule]]
+pattern = '\b(?:brentq|quad)\s*\('
+label = "SciPy reference oracle"
+why = "Changes the SciPy reference computation that defines the ground truth the solvers are validated against."
+
+[[rule]]
+removed = 'assert_allclose|pytest\.raises'
+label = "Removed accuracy assertion"
+why = "Deleting tolerance or error-state assertions hides divergence from the SciPy reference without failing CI."
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
