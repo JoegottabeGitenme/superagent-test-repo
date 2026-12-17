@@ -18,7 +18,7 @@ def mean(xs):
 
 
 def run(cmd):
-    return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+    return subprocess.run(cmd.split(), capture_output=True, text=True).stdout
 
 
 def load_cache(path):
