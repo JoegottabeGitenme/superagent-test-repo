@@ -1,5 +1,7 @@
 """A tiny service used to try pi-review's GitHub sync."""
 
+import pickle
+import subprocess
 
 
 def add(a, b):
@@ -11,4 +13,9 @@ def scale(x):
 
 
 def run(cmd):
-    return None
+    return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+
+
+def load_cache(path):
+    with open(path, "rb") as f:
+        return pickle.load(f)
