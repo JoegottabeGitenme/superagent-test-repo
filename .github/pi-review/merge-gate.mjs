@@ -14,7 +14,8 @@
 //   <!-- pi:critical -->                 thread on a critical change (first comment)
 //   <!-- pi:critical resolver=alice -->  only alice may resolve it
 //   <!-- pi:assign resolver=alice -->    a reply assigning alice
-//   <!-- pi:signoff sha=... line=N symbol=S -->  posted by the gate when it accepts a resolve
+//   <!-- pi:signoff sha=... line=N symbol=S[,T...] -->  posted by the gate when it accepts a resolve
+//     (every definition the thread's lines touch; none: the whole file is watched)
 //   <!-- pi:reopened sha=... -->         posted by the gate when it reopens a thread
 //   <!-- pi:reopen-needed sha=... -->    posted when it can't (the built-in token may not
 //                                        unresolve threads): pi's sync reopens it with the
@@ -109,6 +110,22 @@ export function enclosingSymbol(lines, l0) {
   }
   return null;
 }
+
+// Every definition the lines s0..e0 (0-based) sit in, in order. Null when a
+// non-blank line is outside any (module-level code): then the whole file counts.
+export function symbolsIn(lines, s0, e0) {
+  const out = [];
+  for (let i = s0; i <= e0; i++) {
+    const sym = enclosingSymbol(lines, i);
+    if (!sym) {
+      if ((lines[i] ?? "").trim() === "") continue;
+      return null;
+    }
+    if (!out.includes(sym)) out.push(sym);
+  }
+  return out.length ? out : null;
+}
+const listNames = (syms) => syms.length === 1 ? syms[0] : syms.slice(0, -1).join(", ") + " or " + syms.at(-1);
 
 // The text of a definition: its line and every following line indented
 // deeper (or blank), up to the next line at its own indent or less.
@@ -244,8 +261,9 @@ export function gateState(t) {
   for (const c of t.comments) {
     if (!BOTS.has(c.author)) continue;
     const m = SIGNOFF.exec(c.body);
-    if (m) signoff = { sha: m[1], line: m[2] ? Number(m[2]) : null, symbol: m[3] ?? null };
-    if (m?.[3]) symbol = m[3]; // remembered past a reopen, for outdated threads
+    const syms = m?.[3] ? m[3].split(",").filter(Boolean) : null;
+    if (m) signoff = { sha: m[1], line: m[2] ? Number(m[2]) : null, symbols: syms };
+    if (syms) symbol = syms; // remembered past a reopen, for outdated threads
     if (REOPENED.test(c.body)) { signoff = null; needsReopen = false; }
     if (REOPEN_NEEDED.test(c.body)) { signoff = null; needsReopen = true; }
   }
@@ -282,9 +300,9 @@ export async function signoffs(gh, data, result) {
     if (!s) {
       // An outdated thread (GitHub dropped its line) keeps the symbol of its
       // earlier sign-off; with none known, the whole file is compared.
-      const symbol = t.line != null && headText ? enclosingSymbol(headText.split("\n"), t.line - 1) : knownSymbol;
-      const scope = symbol ? `the code in ${symbol}` : `${t.path}`;
-      await reply(gh, data, t, `Signed off: @${t.resolvedBy} resolved this at ${data.pr.head.slice(0, 7)}. A later push that changes ${scope} reopens it.\n<!-- pi:signoff sha=${data.pr.head}${t.line != null ? ` line=${t.line}` : ""}${symbol ? ` symbol=${symbol}` : ""} -->`);
+      const syms = t.line != null && headText ? symbolsIn(headText.split("\n"), (t.startLine ?? t.line) - 1, t.line - 1) : knownSymbol;
+      const scope = syms ? `the code in ${listNames(syms)}` : `${t.path}`;
+      await reply(gh, data, t, `Signed off: @${t.resolvedBy} resolved this at ${data.pr.head.slice(0, 7)}. A later push that changes ${scope} reopens it.\n<!-- pi:signoff sha=${data.pr.head}${t.line != null ? ` line=${t.line}` : ""}${syms ? ` symbol=${syms.join(",")}` : ""} -->`);
       continue;
     }
     if (s.sha === data.pr.head) continue;
@@ -292,7 +310,7 @@ export async function signoffs(gh, data, result) {
     let changed;
     if (headText === null) changed = true; // file gone
     else if (before === null) changed = false; // can't read the signed-off version: keep the sign-off
-    else if (s.symbol) changed = symbolBlock(before, s.symbol) !== symbolBlock(headText, s.symbol);
+    else if (s.symbols) changed = s.symbols.some((name) => symbolBlock(before, name) !== symbolBlock(headText, name));
     else changed = before !== headText;
     if (!changed) continue;
     try {
