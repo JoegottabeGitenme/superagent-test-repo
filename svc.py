@@ -1,6 +1,7 @@
 """A tiny service used to try pi-review's GitHub sync."""
 
 import pickle
+import shlex
 import subprocess
 
 
@@ -18,7 +19,8 @@ def mean(xs):
 
 
 def run(cmd):
-    return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+    argv = shlex.split(cmd) if isinstance(cmd, str) else cmd
+    return subprocess.run(argv, capture_output=True, text=True).stdout
 
 
 def load_cache(path):
