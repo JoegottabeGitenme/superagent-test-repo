@@ -240,15 +240,16 @@ export function evaluate(data) {
 // ---------- sign-offs: reopen a resolved thread when its code changes
 // The gate's own record on a thread, from its bot comments in order.
 export function gateState(t) {
-  let signoff = null, needsReopen = false;
+  let signoff = null, needsReopen = false, symbol = null;
   for (const c of t.comments) {
     if (!BOTS.has(c.author)) continue;
     const m = SIGNOFF.exec(c.body);
     if (m) signoff = { sha: m[1], line: m[2] ? Number(m[2]) : null, symbol: m[3] ?? null };
+    if (m?.[3]) symbol = m[3]; // remembered past a reopen, for outdated threads
     if (REOPENED.test(c.body)) { signoff = null; needsReopen = false; }
     if (REOPEN_NEEDED.test(c.body)) { signoff = null; needsReopen = true; }
   }
-  return { signoff, needsReopen };
+  return { signoff, needsReopen, symbol };
 }
 
 async function reply(gh, data, t, body) {
@@ -263,7 +264,7 @@ export async function signoffs(gh, data, result) {
   const notes = [];
   for (const item of result.items) {
     const t = item.thread;
-    const { signoff: s, needsReopen } = gateState(t);
+    const { signoff: s, needsReopen, symbol: knownSymbol } = gateState(t);
     // A reopen this gate could not do itself: still resolved means nobody has
     // looked again, so it blocks. Seen open: acknowledge, and a new resolve counts.
     if (needsReopen) {
@@ -277,13 +278,13 @@ export async function signoffs(gh, data, result) {
       continue;
     }
     if (!item.ok) continue;
-    // outdated (its lines changed in a later push) and never signed off:
-    // nothing to compare with, so no sign-off can be recorded either
-    if (!s && t.line == null) continue;
     const headText = await fileAt(gh, data.owner, data.repo, t.path, data.pr.head);
     if (!s) {
-      const symbol = headText ? enclosingSymbol(headText.split("\n"), t.line - 1) : null;
-      await reply(gh, data, t, `Signed off: @${t.resolvedBy} resolved this at ${data.pr.head.slice(0, 7)}. A later push that changes this code reopens it.\n<!-- pi:signoff sha=${data.pr.head} line=${t.line}${symbol ? ` symbol=${symbol}` : ""} -->`);
+      // An outdated thread (GitHub dropped its line) keeps the symbol of its
+      // earlier sign-off; with none known, the whole file is compared.
+      const symbol = t.line != null && headText ? enclosingSymbol(headText.split("\n"), t.line - 1) : knownSymbol;
+      const scope = symbol ? `the code in ${symbol}` : `${t.path}`;
+      await reply(gh, data, t, `Signed off: @${t.resolvedBy} resolved this at ${data.pr.head.slice(0, 7)}. A later push that changes ${scope} reopens it.\n<!-- pi:signoff sha=${data.pr.head}${t.line != null ? ` line=${t.line}` : ""}${symbol ? ` symbol=${symbol}` : ""} -->`);
       continue;
     }
     if (s.sha === data.pr.head) continue;
