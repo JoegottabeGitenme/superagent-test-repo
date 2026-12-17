@@ -1,0 +1,27 @@
+# Scratch CI for trying pi-review's review mode: one check that passes on
+# PR #1 and one that fails on it, so the editor has both to show.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Import and smoke-test svc
+        run: python -c "import svc; assert svc.add(2, 3) == 5; assert svc.scale(1) in (2, 3)"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No shell=True
+        run: |
+          if grep -rn "shell=True" --include='*.py' .; then
+            echo "::error::shell=True passes the command through a shell; pass a list instead"
+            exit 1
+          fi
