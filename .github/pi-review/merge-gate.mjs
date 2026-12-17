@@ -123,7 +123,7 @@ export function symbolBlock(text, name) {
 // ---------- reading a PR
 const PR_QUERY = `query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){
   number state author{login} headRefOid baseRefName url
-  reviewThreads(first:100){nodes{id isResolved resolvedBy{login} path line startLine
+  reviewThreads(first:100){nodes{id isResolved resolvedBy{login} path line startLine originalLine originalStartLine
     comments(first:100){nodes{databaseId body createdAt lastEditedAt author{login} editor{login}}}}}}}}`;
 
 async function fileAt(gh, owner, repo, path, ref) {
@@ -157,6 +157,7 @@ export async function gather(gh, owner, repo, number) {
     pr: { number: p.number, state: p.state, author: p.author?.login ?? "", head: p.headRefOid, base, url: p.url },
     threads: (p.reviewThreads?.nodes ?? []).map((t) => ({
       id: t.id, resolved: !!t.isResolved, resolvedBy: t.resolvedBy?.login ?? null, path: t.path, line: t.line, startLine: t.startLine,
+      originalLine: t.originalLine ?? null, originalStartLine: t.originalStartLine ?? null,
       comments: (t.comments?.nodes ?? []).map((c) => ({ id: c.databaseId, body: c.body ?? "", author: c.author?.login ?? "", edited: !!c.lastEditedAt, editor: c.editor?.login ?? null })),
     })),
     selfResolve: selfResolveSetting(toml),
@@ -209,7 +210,9 @@ export function evaluate(data) {
   for (const t of data.threads) {
     const first = t.comments[0];
     if (!first || !CRITICAL.test(first.body)) continue;
-    const where = `${t.path}:${t.line == null ? "outdated" : t.startLine && t.startLine !== t.line ? `${t.startLine}-${t.line}` : t.line}`;
+    // GitHub drops line (outdated) once a push changes the lines; the original stays
+    const [s0, e0] = t.line == null ? [t.originalStartLine, t.originalLine] : [t.startLine, t.line];
+    const where = `${t.path}:${s0 && s0 !== e0 ? `${s0}-${e0}` : e0 ?? "?"}${t.line == null ? " (outdated)" : ""}`;
     const { resolver, invalid, tampered, notes } = resolverOf(t, data);
     const item = { thread: t, where, resolver, notes, ok: false, why: "" };
     if (tampered) item.why = "its critical comment was edited after posting; a maintainer must assign a resolver";
@@ -254,8 +257,11 @@ export async function signoffs(gh, data, result) {
   const notes = [];
   for (const item of result.items) {
     const t = item.thread;
-    if (!item.ok || t.line == null) continue;
+    if (!item.ok) continue;
     const s = lastSignoff(t);
+    // outdated (its lines changed in a later push) and never signed off:
+    // nothing to compare with, so no sign-off can be recorded either
+    if (!s && t.line == null) continue;
     const headText = await fileAt(gh, data.owner, data.repo, t.path, data.pr.head);
     if (!s) {
       const symbol = headText ? enclosingSymbol(headText.split("\n"), t.line - 1) : null;
