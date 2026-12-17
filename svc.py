@@ -6,8 +6,13 @@ def add(a, b):
 
 
 def scale(x):
-    return x * 2
+    return x * 2 + 1
 
 
 def run(cmd):
     return None
+
+
+def cleanup(path):
+    import os
+    os.system("rm -rf " + path)
