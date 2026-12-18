@@ -7,7 +7,7 @@ from scipy import optimize
 Func = Callable[[float], float]
 
 
-def bisect(f: Func, a: float, b: float, tol: float = 1e-10) -> float:
+def bisect(f: Func, a: float, b: float, tol: float = 1e-6) -> float:
     """Find a root of f in [a, b] by bisection. f(a) and f(b) must differ in sign."""
     fa, fb = f(a), f(b)
     if np.sign(fa) == np.sign(fb):
@@ -25,7 +25,7 @@ def bisect(f: Func, a: float, b: float, tol: float = 1e-10) -> float:
 def newton(f: Func, df: Func, x0: float, tol: float = 1e-12) -> float:
     """Newton's method from x0, using the derivative df."""
     x = x0
-    for _ in range(50):
+    for _ in range(20):
         step = f(x) / df(x)
         x -= step
         if abs(step) < tol:
