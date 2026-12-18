@@ -22,15 +22,19 @@ def bisect(f: Func, a: float, b: float, tol: float = 1e-10) -> float:
     return 0.5 * (a + b)
 
 
-def newton(f: Func, df: Func, x0: float, tol: float = 1e-12) -> float:
+def newton(
+    f: Func, df: Func, x0: float, tol: float = 1e-12, max_iter: int = 100
+) -> float:
     """Newton's method from x0, using the derivative df."""
     x = x0
-    for _ in range(50):
+    for _ in range(max_iter):
         step = f(x) / df(x)
         x -= step
         if abs(step) < tol:
             return x
-    return x
+    raise RuntimeError(
+        f"newton did not converge within {max_iter} iterations (last x={x!r})"
+    )
 
 
 def reference_root(f: Func, a: float, b: float) -> float:

@@ -1,7 +1,7 @@
 """Compare the numlab methods with SciPy on a few test problems."""
 import numpy as np
 
-from numlab.integrate import reference, trapezoid
+from numlab.integrate import reference, simpson, trapezoid
 from numlab.roots import bisect, newton, reference_root
 
 
@@ -19,7 +19,11 @@ def integral_report() -> None:
     print(f"quad     {ref:.12f}  (scipy error estimate {est:.1e})")
     for n in (4, 16, 64, 256):
         approx = trapezoid(g, 0.0, 2.0, n)
+        simpson_approx = simpson(g, 0.0, 2.0, n)
         print(f"trap n={n:<4} {approx:.12f}  error {abs(approx - ref):.2e}")
+        print(
+            f"simpson n={n:<4} {simpson_approx:.12f}  error {abs(simpson_approx - ref):.2e}"
+        )
 
 
 if __name__ == "__main__":
