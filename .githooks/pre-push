@@ -1,0 +1,52 @@
+#!/bin/sh
+# pi-review shared pre-push hook: tiered changesets.
+#
+# Every unpushed commit should carry a "Review-Tier: cosmetic|logic|critical"
+# trailer. If one does not, pi regroups the unpushed commits on this branch into
+# at most three commits, one per tier, stops this push, and asks you to push
+# again (git has already fixed what this push sends by the time the hook runs).
+#
+# A convenience, not a control: `git push --no-verify` skips it, and without
+# pi-review installed it only warns. The merge gate reports untagged commits.
+# Turn it on with:  git config core.hooksPath .githooks   (pi's /review-hooks does this)
+
+remote="$1"
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+tool=$(git config --get pireview.restructure 2>/dev/null)
+[ -n "$tool" ] && [ -x "$tool" ] || tool=$(command -v review-restructure 2>/dev/null)
+head_ref=$(git symbolic-ref -q HEAD)
+head_sha=$(git rev-parse -q --verify HEAD)
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a branch
+  if [ "$remote_sha" = "$zero" ]; then
+    commits=$(git rev-list "$local_sha" --not --remotes="$remote")
+    base=""
+  else
+    commits=$(git rev-list "$remote_sha..$local_sha" 2>/dev/null) || commits=""
+    base="$remote_sha"
+  fi
+  untagged=0
+  for c in $commits; do
+    [ -n "$(git log -1 --format='%(trailers:key=Review-Tier,valueonly)' "$c")" ] || untagged=$((untagged + 1))
+  done
+  [ "$untagged" -eq 0 ] && continue
+
+  if [ -z "$tool" ]; then
+    echo "pi-review: $untagged commit(s) to ${remote_ref#refs/heads/} have no Review-Tier; pi-review is not installed here, so they go as they are." >&2
+    continue
+  fi
+  if [ "$local_ref" != "$head_ref" ] || [ "$local_sha" != "$head_sha" ]; then
+    echo "pi-review: ${local_ref#refs/heads/} is not the checked-out branch; check it out and push again to regroup it by tier. Pushing it as it is." >&2
+    continue
+  fi
+  echo "pi-review: regrouping $untagged untagged commit(s) by risk tier before pushing..." >&2
+  if "$tool" ${base:+--base "$base"} --remote "$remote"; then
+    echo "pi-review: done. Review the new commits (git log) and push again." >&2
+    status=1
+  else
+    echo "pi-review: the commits were left as they were (see above), and are pushed unchanged." >&2
+  fi
+done
+exit $status
