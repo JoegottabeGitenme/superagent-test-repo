@@ -1,0 +1,54 @@
+# Review rules for pi-review: which changed hunks are critical, logic or cosmetic.
+# Packs bring the language and library rules; [[rule]] blocks are this repo's own.
+# Changing this file is itself a critical change.
+#
+# Purpose: In numlab, a silent failure is a solver or quadrature routine returning a wrong or non-converged number, or a test/reference change that hides disagreement with SciPy.
+
+[packs]
+enabled = ["base", "python", "numpy", "scipy"]
+
+[[rule]]
+path = 'numlab/roots.py'
+core = true
+label = "Root solvers"
+why = "Bisection/Newton logic and sign checks determine root correctness and convergence."
+
+[[rule]]
+path = 'numlab/integrate.py'
+core = true
+label = "Quadrature routines"
+why = "Grid spacing and endpoint weights directly determine numerical integral accuracy."
+
+[[rule]]
+path = 'tests/**'
+label = "Numerical test oracle"
+why = "These tests encode the tolerances and SciPy comparisons that detect wrong answers."
+
+[[rule]]
+pattern = 'while\b|for\s+_\s+in\s+range\(|np\.sign\('
+label = "Stopping and sign logic"
+why = "Changes to loop conditions, iteration caps, or sign tests can cause non-convergence or wrong root selection."
+
+[[rule]]
+pattern = 'return\s+x\b'
+label = "Silent non-convergence return"
+why = "Returning the current iterate after exhausting iterations reports an unconverged value as a result."
+
+[[rule]]
+removed = 'raise\s+(ValueError|RuntimeError|ConvergenceError)'
+label = "Removed error raising"
+why = "Deleting explicit failure handling turns invalid inputs or non-convergence into silent wrong numbers."
+
+[[rule]]
+pattern = '\b(brentq|quad)\s*\('
+label = "SciPy reference oracle"
+why = "Altering how SciPy computes the ground-truth root/integral invalidates every comparison against it."
+
+[[rule]]
+removed = 'assert(_allclose)?\b'
+label = "Removed numerical assertions"
+why = "Deleting accuracy assertions lets incorrect numerical results pass unnoticed."
+
+# Added by the demo: one person plays both author and reviewer.
+[gate]
+self_resolve = true
