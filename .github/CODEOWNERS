@@ -1,0 +1,5 @@
+# pi-review: the risk rules and the merge gate decide what blocks a merge, so changes to them need an owner's review
+/.review-risk.toml @joe-shyft
+/.github/workflows/pi-review-gate.yml @joe-shyft
+/.github/pi-review/ @joe-shyft
+/.githooks/ @joe-shyft
